@@ -1,0 +1,6 @@
+{
+  "name": "A Little World of Us",
+  "description": "A private, dark romantic digital love letter experience protected by server-side access verification, Firebase Authentication, and Cloud Firestore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

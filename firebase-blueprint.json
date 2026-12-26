@@ -1,0 +1,201 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized owner record for managing the private romantic website.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "description": "Assigned role.",
+          "enum": ["owner"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the owner record was created."
+        }
+      },
+      "required": ["uid", "role", "createdAt"]
+    },
+    "WorldContent": {
+      "title": "WorldContent",
+      "description": "Personalized messages, headings, and letter content for A Little World of Us. Contains no personal email or PII.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the creator who owns this world.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "siteTitle": {
+          "type": "string",
+          "description": "Main entrance heading.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "loginSubtitle": {
+          "type": "string",
+          "description": "Subtitle on the secret entrance page.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "loveCheckHeading": {
+          "type": "string",
+          "description": "Lead heading on the Do You Love Me page.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "loveCheckQuestion": {
+          "type": "string",
+          "description": "Primary question text on the Do You Love Me page.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "noPageTitle": {
+          "type": "string",
+          "description": "Heading on the playful No option page.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "noPageMessage": {
+          "type": "string",
+          "description": "Playful message shown when No is clicked.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "chooseHeading": {
+          "type": "string",
+          "description": "Heading on the relationship selection page.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "chooseSubtitle": {
+          "type": "string",
+          "description": "Subtitle on the relationship selection page.",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "bestFriendHeading": {
+          "type": "string",
+          "description": "Heading on the Best Friend letter page.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "bestFriendSubtitle": {
+          "type": "string",
+          "description": "Subtitle on the Best Friend letter page.",
+          "minLength": 1,
+          "maxLength": 220
+        },
+        "bestFriendLetter": {
+          "type": "string",
+          "description": "Owner-authored multi-paragraph friendship letter preserving exact line breaks.",
+          "minLength": 1,
+          "maxLength": 12000
+        },
+        "bestFriendClosingHeading": {
+          "type": "string",
+          "description": "Heading on the closing page after the Best Friend letter.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "bestFriendClosingMessage": {
+          "type": "string",
+          "description": "Closing message shown after the Best Friend letter.",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "coupleHeading": {
+          "type": "string",
+          "description": "Heading on the Couple love letter page.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "coupleSubtitle": {
+          "type": "string",
+          "description": "Subtitle on the Couple love letter page.",
+          "minLength": 1,
+          "maxLength": 220
+        },
+        "coupleLetter": {
+          "type": "string",
+          "description": "Owner-authored multi-paragraph romantic love letter preserving exact line breaks.",
+          "minLength": 1,
+          "maxLength": 12000
+        },
+        "coupleClosingHeading": {
+          "type": "string",
+          "description": "Heading on the closing surprise page after the Couple letter.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "coupleClosingMessage": {
+          "type": "string",
+          "description": "Closing surprise message shown after the Couple letter.",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "signatureLine": {
+          "type": "string",
+          "description": "Closing signature shown beneath the letters and final pages.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the world document was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the world document was last updated."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "siteTitle",
+        "loginSubtitle",
+        "loveCheckHeading",
+        "loveCheckQuestion",
+        "noPageTitle",
+        "noPageMessage",
+        "chooseHeading",
+        "chooseSubtitle",
+        "bestFriendHeading",
+        "bestFriendSubtitle",
+        "bestFriendLetter",
+        "bestFriendClosingHeading",
+        "bestFriendClosingMessage",
+        "coupleHeading",
+        "coupleSubtitle",
+        "coupleLetter",
+        "coupleClosingHeading",
+        "coupleClosingMessage",
+        "signatureLine",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Stores verified owner admin records keyed by Firebase Auth UID."
+    },
+    "/worlds/{worldId}": {
+      "schema": { "$ref": "#/entities/WorldContent" },
+      "description": "Stores the private letters and customizable headings for A Little World of Us."
+    }
+  }
+}

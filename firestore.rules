@@ -1,0 +1,185 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwnerEmail() {
+      return isVerifiedEmail() && request.auth.token.email == 'ammuluhasini56@gmail.com';
+    }
+
+    function isAdmin() {
+      return isOwnerEmail() || (
+        isVerifiedEmail() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validation Blueprint: AdminRecord
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'role', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.role is string &&
+        data.role == 'owner' &&
+        data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: WorldContent (lengths synchronized verbatim with firebase-blueprint.json)
+    function isValidWorld(data) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'siteTitle',
+          'loginSubtitle',
+          'loveCheckHeading',
+          'loveCheckQuestion',
+          'noPageTitle',
+          'noPageMessage',
+          'chooseHeading',
+          'chooseSubtitle',
+          'bestFriendHeading',
+          'bestFriendSubtitle',
+          'bestFriendLetter',
+          'bestFriendClosingHeading',
+          'bestFriendClosingMessage',
+          'coupleHeading',
+          'coupleSubtitle',
+          'coupleLetter',
+          'coupleClosingHeading',
+          'coupleClosingMessage',
+          'signatureLine',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid',
+          'siteTitle',
+          'loginSubtitle',
+          'loveCheckHeading',
+          'loveCheckQuestion',
+          'noPageTitle',
+          'noPageMessage',
+          'chooseHeading',
+          'chooseSubtitle',
+          'bestFriendHeading',
+          'bestFriendSubtitle',
+          'bestFriendLetter',
+          'bestFriendClosingHeading',
+          'bestFriendClosingMessage',
+          'coupleHeading',
+          'coupleSubtitle',
+          'coupleLetter',
+          'coupleClosingHeading',
+          'coupleClosingMessage',
+          'signatureLine',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerUid) &&
+        data.ownerUid == request.auth.uid &&
+        isBoundedString(data.siteTitle, 1, 100) &&
+        isBoundedString(data.loginSubtitle, 1, 240) &&
+        isBoundedString(data.loveCheckHeading, 1, 120) &&
+        isBoundedString(data.loveCheckQuestion, 1, 120) &&
+        isBoundedString(data.noPageTitle, 1, 120) &&
+        isBoundedString(data.noPageMessage, 1, 240) &&
+        isBoundedString(data.chooseHeading, 1, 120) &&
+        isBoundedString(data.chooseSubtitle, 1, 180) &&
+        isBoundedString(data.bestFriendHeading, 1, 140) &&
+        isBoundedString(data.bestFriendSubtitle, 1, 220) &&
+        isBoundedString(data.bestFriendLetter, 1, 12000) &&
+        isBoundedString(data.bestFriendClosingHeading, 1, 140) &&
+        isBoundedString(data.bestFriendClosingMessage, 1, 4000) &&
+        isBoundedString(data.coupleHeading, 1, 140) &&
+        isBoundedString(data.coupleSubtitle, 1, 220) &&
+        isBoundedString(data.coupleLetter, 1, 12000) &&
+        isBoundedString(data.coupleClosingHeading, 1, 140) &&
+        isBoundedString(data.coupleClosingMessage, 1, 4000) &&
+        isBoundedString(data.signatureLine, 1, 120) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Collection: /admins/{adminId}
+    match /admins/{adminId} {
+      allow get: if isVerifiedEmail() && isValidId(adminId) && (adminId == request.auth.uid || isOwnerEmail());
+      allow list: if isOwnerEmail() && resource.data.uid == request.auth.uid;
+      allow create: if isOwnerEmail() &&
+        isValidId(adminId) &&
+        adminId == request.auth.uid &&
+        isValidAdminRecord(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Collection: /worlds/{worldId}
+    match /worlds/{worldId} {
+      allow get: if isAdmin() && isValidId(worldId) && (resource == null || existing().ownerUid == request.auth.uid);
+      allow list: if isAdmin() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isOwnerEmail() &&
+        isValidId(worldId) &&
+        isValidWorld(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(worldId) &&
+        isValidWorld(incoming()) &&
+        existing().ownerUid == request.auth.uid &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'siteTitle',
+          'loginSubtitle',
+          'loveCheckHeading',
+          'loveCheckQuestion',
+          'noPageTitle',
+          'noPageMessage',
+          'chooseHeading',
+          'chooseSubtitle',
+          'bestFriendHeading',
+          'bestFriendSubtitle',
+          'bestFriendLetter',
+          'bestFriendClosingHeading',
+          'bestFriendClosingMessage',
+          'coupleHeading',
+          'coupleSubtitle',
+          'coupleLetter',
+          'coupleClosingHeading',
+          'coupleClosingMessage',
+          'signatureLine',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}
