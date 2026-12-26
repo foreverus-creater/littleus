@@ -1,6 +1,6 @@
-import { getPublishedContent, sendJson, type VercelRequest, type VercelResponse } from '../_lib';
+import { getPublishedContent, sendJson } from '../_lib.js';
 
-export default function handler(req: VercelRequest, res: VercelResponse) {
+export default function handler(req, res) {
   if (req.method !== 'GET') {
     sendJson(res, 405, { error: 'Method not allowed' });
     return;

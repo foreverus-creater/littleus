@@ -7,11 +7,9 @@ import {
   recordFailedAttempt,
   sendJson,
   verifyPasscodeConstantTime,
-  type VercelRequest,
-  type VercelResponse,
-} from '../_lib';
+} from '../_lib.js';
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req, res) {
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'Method not allowed' });
     return;

@@ -7,11 +7,9 @@ import {
   validateWorldPayload,
   verifyOwnerFirebaseToken,
   verifyVisitorToken,
-  type VercelRequest,
-  type VercelResponse,
-} from './_lib';
+} from './_lib.js';
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req, res) {
   if (req.method === 'GET') {
     const token = extractBearer(req);
     const visitor = verifyVisitorToken(token);
