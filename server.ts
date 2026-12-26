@@ -68,19 +68,13 @@ function verifyPasscodeConstantTime(code: string, stored: { salt: string; hash: 
   return crypto.timingSafeEqual(a, b);
 }
 
-const envCode = (process.env.LOVE_WORLD_ACCESS_CODE || '').trim();
-const envCodeHashed = envCode.length > 0 ? hashPasscode(envCode) : null;
 // Server-side salted scrypt hash configured per owner request (never exposed to browser code).
-// Setting LOVE_WORLD_ACCESS_CODE in Settings -> Secrets always overrides this default.
 let claimedCodeHashed: { salt: string; hash: string } = {
   salt: 'c1707a014f0c0a9b963d805bc652e467',
   hash: '2da92735d2d46713f6babc4c422dee04ecda26866c9e347419d21dd4aa3421c3acd6721759a5644902cdb9fb027c9a210dec786f5f58475c2735fa4250d9e041',
 };
 
-function getActiveCodeHash(): { source: 'env' | 'claimed' | 'none'; record: { salt: string; hash: string } } {
-  if (envCodeHashed) {
-    return { source: 'env', record: envCodeHashed };
-  }
+function getActiveCodeHash(): { source: 'claimed'; record: { salt: string; hash: string } } {
   return { source: 'claimed', record: claimedCodeHashed };
 }
 
@@ -181,6 +175,11 @@ function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec: number }
 
 function recordFailedAttempt(ip: string): void {
   const now = Date.now();
+  if (attemptsByIp.size > 500) {
+    for (const [key, val] of attemptsByIp) {
+      if (val.resetAt <= now) attemptsByIp.delete(key);
+    }
+  }
   const entry = attemptsByIp.get(ip);
   if (!entry || entry.resetAt <= now) {
     attemptsByIp.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
@@ -206,6 +205,16 @@ async function startServer() {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     next();
+  });
+
+  // Never cache API responses
+  app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({ ok: true });
   });
 
   // Public entrance status (never leaks the secret code or hashes)
@@ -270,7 +279,13 @@ async function startServer() {
       return;
     }
 
-    const submitted = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    const rawCode = req.body?.code;
+    const submitted =
+      typeof rawCode === 'string'
+        ? rawCode.trim()
+        : typeof rawCode === 'number'
+          ? String(rawCode).trim()
+          : '';
     if (!submitted || submitted.length > 64) {
       recordFailedAttempt(ip);
       res.status(401).json({
@@ -317,18 +332,12 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // Owner-only: update server-side secret code (when LOVE_WORLD_ACCESS_CODE env var is not overriding)
+  // Owner-only: update server-side secret code hash
   app.put('/api/access/code', async (req: Request, res: Response) => {
     const token = extractBearer(req);
     const owner = await verifyOwnerFirebaseToken(token);
     if (!owner) {
       res.status(403).json({ error: 'Only the verified owner can update the secret code.' });
-      return;
-    }
-    if (envCodeHashed) {
-      res.status(409).json({
-        error: 'The secret code is currently locked by the LOVE_WORLD_ACCESS_CODE environment secret.',
-      });
       return;
     }
     const newCode = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
@@ -382,6 +391,21 @@ async function startServer() {
   // Reject unknown /api routes with JSON 404
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'Not found' });
+  });
+
+  // Always return JSON for API parsing / runtime errors
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (req.path.startsWith('/api')) {
+      const status =
+        typeof (err as { status?: unknown })?.status === 'number'
+          ? (err as { status: number }).status
+          : 500;
+      res.status(status).json({
+        error: status === 400 ? 'Invalid request payload.' : 'Server error while verifying request.',
+      });
+      return;
+    }
+    next(err);
   });
 
   // Vite dev middleware vs built static bundle

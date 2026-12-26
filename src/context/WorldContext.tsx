@@ -80,15 +80,31 @@ export const WorldProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const isUnlocked = Boolean(visitorToken) || isOwner;
 
+  const readJsonSafe = useCallback(async (res: Response): Promise<Record<string, unknown> | null> => {
+    const text = await res.text();
+    if (!text) return {};
+    try {
+      const parsed = JSON.parse(text);
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const refreshAccessStatus = useCallback(async () => {
     try {
-      const res = await fetch('/api/access/status');
-      if (!res.ok) throw new Error('Unable to reach server');
-      const data = await res.json();
+      const res = await fetch('/api/access/status', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await readJsonSafe(res);
+      if (!data) throw new Error('Non-JSON status response');
       setAccessStatus({
         loading: false,
         configured: Boolean(data.configured),
-        source: data.source || 'none',
+        source: (data.source as AccessStatus['source']) || 'none',
         siteTitle: typeof data.siteTitle === 'string' ? data.siteTitle : DEFAULT_WORLD_CONTENT.siteTitle,
         loginSubtitle:
           typeof data.loginSubtitle === 'string' ? data.loginSubtitle : DEFAULT_WORLD_CONTENT.loginSubtitle,
@@ -97,29 +113,33 @@ export const WorldProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch {
       setAccessStatus((prev) => ({ ...prev, loading: false }));
     }
-  }, []);
+  }, [readJsonSafe]);
 
   const fetchProtectedContent = useCallback(async (bearerToken: string) => {
     setContentLoading(true);
     try {
       const res = await fetch('/api/content', {
-        headers: { Authorization: `Bearer ${bearerToken}` },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: {
+          Authorization: `Bearer ${bearerToken}`,
+          Accept: 'application/json',
+        },
       });
-      if (res.status === 401) {
+      if (res.status === 401 || !res.ok) {
         return;
       }
-      if (!res.ok) {
-        throw new Error('Could not load private letters');
+      const data = await readJsonSafe(res);
+      if (data?.content && typeof data.content === 'object') {
+        setContent(data.content as WorldEditableContent);
+        setContentUpdatedAt(typeof data.updatedAt === 'string' ? data.updatedAt : null);
       }
-      const data = await res.json();
-      if (data?.content) {
-        setContent(data.content);
-        setContentUpdatedAt(data.updatedAt || null);
-      }
+    } catch (err) {
+      console.error('Could not refresh private letters after unlock:', err);
     } finally {
       setContentLoading(false);
     }
-  }, []);
+  }, [readJsonSafe]);
 
   useEffect(() => {
     void refreshAccessStatus();
@@ -154,23 +174,33 @@ export const WorldProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       try {
         const res = await fetch('/api/access/setup', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code, confirmCode }),
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ code: code.trim(), confirmCode: confirmCode.trim() }),
         });
-        const data = await res.json();
-        if (!res.ok) {
-          return { ok: false, error: data?.error || 'Could not save secret code.' };
+        const data = await readJsonSafe(res);
+        if (!res.ok || !data) {
+          return {
+            ok: false,
+            error:
+              (typeof data?.error === 'string' && data.error) ||
+              `Could not save secret code (HTTP ${res.status}).`,
+          };
         }
-        const token = data.token as string;
+        const token = typeof data.token === 'string' ? data.token : '';
+        if (!token) {
+          return { ok: false, error: 'Server did not return a valid session token.' };
+        }
         setVisitorToken(token);
         setAccessStatus((prev) => ({ ...prev, configured: true, source: 'claimed' }));
-        await fetchProtectedContent(token);
+        void fetchProtectedContent(token);
         return { ok: true };
       } catch {
         return { ok: false, error: 'Connection interrupted. Please try again.' };
       }
     },
-    [fetchProtectedContent]
+    [fetchProtectedContent, readJsonSafe]
   );
 
   const unlockWithCode = useCallback(
@@ -178,26 +208,41 @@ export const WorldProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       try {
         const res = await fetch('/api/access/verify', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code }),
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ code: code.trim() }),
         });
-        const data = await res.json();
+        const data = await readJsonSafe(res);
+        if (!data) {
+          console.error('Passcode verify returned non-JSON response with status', res.status);
+          return {
+            ok: false,
+            error: `Verification server unavailable (HTTP ${res.status}). Please refresh and try again.`,
+          };
+        }
         if (!res.ok) {
           return {
             ok: false,
-            needsSetup: Boolean(data?.needsSetup),
-            error: data?.error || "Oops! That's not our secret code, try again, my love.",
+            needsSetup: Boolean(data.needsSetup),
+            error:
+              (typeof data.error === 'string' && data.error) ||
+              "Oops! That's not our secret code, try again, my love.",
           };
         }
-        const token = data.token as string;
+        const token = typeof data.token === 'string' ? data.token : '';
+        if (!token) {
+          return { ok: false, error: 'Unable to start session. Please try again.' };
+        }
         setVisitorToken(token);
         await fetchProtectedContent(token);
         return { ok: true };
-      } catch {
-        return { ok: false, error: 'Unable to verify right now. Please try again.' };
+      } catch (err) {
+        console.error('Passcode verify request failed:', err);
+        return { ok: false, error: 'Unable to reach the verification server. Please refresh and try again.' };
       }
     },
-    [fetchProtectedContent]
+    [fetchProtectedContent, readJsonSafe]
   );
 
   const lockWorld = useCallback(async () => {
